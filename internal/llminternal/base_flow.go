@@ -118,6 +118,10 @@ func (f *Flow) Run(ctx agent.InvocationContext) iter.Seq2[*session.Event, error]
 				yield(nil, fmt.Errorf("TODO: last event is not final"))
 				return
 			}
+			// Reset the tool cache so that Toolsets are re-evaluated on the next
+			// step. This allows skills activated during a tool call to become
+			// visible to the model in the immediately following step.
+			f.Tools = nil
 		}
 	}
 }
