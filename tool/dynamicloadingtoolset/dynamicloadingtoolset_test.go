@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package skilltoolset_test
+package dynamicloadingtoolset_test
 
 import (
 	"testing"
@@ -28,8 +28,8 @@ import (
 	"google.golang.org/adk/model"
 	"google.golang.org/adk/session"
 	"google.golang.org/adk/tool"
+	"google.golang.org/adk/tool/dynamicloadingtoolset"
 	"google.golang.org/adk/tool/functiontool"
-	"google.golang.org/adk/tool/skilltoolset"
 )
 
 // makeReadonlyCtx returns a ReadonlyContext backed by an in-memory session
@@ -76,66 +76,66 @@ func toolNames(tools []tool.Tool) []string {
 // --- Construction tests ---
 
 func TestNew_ErrorOnEmptyName(t *testing.T) {
-	_, err := skilltoolset.New(skilltoolset.Config{
+	_, err := dynamicloadingtoolset.New(dynamicloadingtoolset.Config{
 		Name:   "",
-		Skills: []skilltoolset.Skill{{Name: "s1", Tools: []tool.Tool{noopTool(t, "t1")}}},
+		Groups: []dynamicloadingtoolset.ToolGroup{{Name: "g1", Tools: []tool.Tool{noopTool(t, "t1")}}},
 	})
 	if err == nil {
 		t.Fatal("expected error for empty toolset name, got nil")
 	}
 }
 
-func TestNew_ErrorOnNoSkills(t *testing.T) {
-	_, err := skilltoolset.New(skilltoolset.Config{Name: "ts"})
+func TestNew_ErrorOnNoGroups(t *testing.T) {
+	_, err := dynamicloadingtoolset.New(dynamicloadingtoolset.Config{Name: "ts"})
 	if err == nil {
-		t.Fatal("expected error for empty skills, got nil")
+		t.Fatal("expected error for empty groups, got nil")
 	}
 }
 
-func TestNew_ErrorOnEmptySkillName(t *testing.T) {
-	_, err := skilltoolset.New(skilltoolset.Config{
+func TestNew_ErrorOnEmptyGroupName(t *testing.T) {
+	_, err := dynamicloadingtoolset.New(dynamicloadingtoolset.Config{
 		Name:   "ts",
-		Skills: []skilltoolset.Skill{{Name: "", Tools: []tool.Tool{noopTool(t, "t1")}}},
+		Groups: []dynamicloadingtoolset.ToolGroup{{Name: "", Tools: []tool.Tool{noopTool(t, "t1")}}},
 	})
 	if err == nil {
-		t.Fatal("expected error for empty skill name, got nil")
+		t.Fatal("expected error for empty group name, got nil")
 	}
 }
 
-func TestNew_ErrorOnDuplicateSkillName(t *testing.T) {
-	_, err := skilltoolset.New(skilltoolset.Config{
+func TestNew_ErrorOnDuplicateGroupName(t *testing.T) {
+	_, err := dynamicloadingtoolset.New(dynamicloadingtoolset.Config{
 		Name: "ts",
-		Skills: []skilltoolset.Skill{
+		Groups: []dynamicloadingtoolset.ToolGroup{
 			{Name: "dup", Tools: []tool.Tool{noopTool(t, "t1")}},
 			{Name: "dup", Tools: []tool.Tool{noopTool(t, "t2")}},
 		},
 	})
 	if err == nil {
-		t.Fatal("expected error for duplicate skill name, got nil")
+		t.Fatal("expected error for duplicate group name, got nil")
 	}
 }
 
 func TestNew_Success(t *testing.T) {
-	ts, err := skilltoolset.New(skilltoolset.Config{
-		Name: "my_skills",
-		Skills: []skilltoolset.Skill{
-			{Name: "s1", Description: "skill one", Tools: []tool.Tool{noopTool(t, "t1")}},
+	ts, err := dynamicloadingtoolset.New(dynamicloadingtoolset.Config{
+		Name: "my_toolset",
+		Groups: []dynamicloadingtoolset.ToolGroup{
+			{Name: "g1", Description: "group one", Tools: []tool.Tool{noopTool(t, "t1")}},
 		},
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if ts.Name() != "my_skills" {
-		t.Errorf("Name() = %q, want %q", ts.Name(), "my_skills")
+	if ts.Name() != "my_toolset" {
+		t.Errorf("Name() = %q, want %q", ts.Name(), "my_toolset")
 	}
 }
 
 // --- Tools() visibility tests ---
 
-func TestTools_NoSkillsActive_OnlyActivatorVisible(t *testing.T) {
-	ts, err := skilltoolset.New(skilltoolset.Config{
+func TestTools_NoGroupsActive_OnlyActivatorVisible(t *testing.T) {
+	ts, err := dynamicloadingtoolset.New(dynamicloadingtoolset.Config{
 		Name: "ts",
-		Skills: []skilltoolset.Skill{
+		Groups: []dynamicloadingtoolset.ToolGroup{
 			{Name: "sql", Description: "SQL tools", Tools: []tool.Tool{noopTool(t, "run_query")}},
 			{Name: "code", Description: "code tools", Tools: []tool.Tool{noopTool(t, "lint")}},
 		},
@@ -151,16 +151,16 @@ func TestTools_NoSkillsActive_OnlyActivatorVisible(t *testing.T) {
 	}
 
 	got := toolNames(tools)
-	want := []string{"activate_skill"}
+	want := []string{"activate_group"}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("tools mismatch (-want +got):\n%s", diff)
 	}
 }
 
-func TestTools_OneSkillActive_ActivatorPlusSkillTools(t *testing.T) {
-	ts, err := skilltoolset.New(skilltoolset.Config{
+func TestTools_OneGroupActive_ActivatorPlusGroupTools(t *testing.T) {
+	ts, err := dynamicloadingtoolset.New(dynamicloadingtoolset.Config{
 		Name: "ts",
-		Skills: []skilltoolset.Skill{
+		Groups: []dynamicloadingtoolset.ToolGroup{
 			{Name: "sql", Description: "SQL tools", Tools: []tool.Tool{noopTool(t, "run_query"), noopTool(t, "explain_plan")}},
 			{Name: "code", Description: "code tools", Tools: []tool.Tool{noopTool(t, "lint")}},
 		},
@@ -169,24 +169,24 @@ func TestTools_OneSkillActive_ActivatorPlusSkillTools(t *testing.T) {
 		t.Fatalf("New: %v", err)
 	}
 
-	// Pre-activate "sql" skill via session state.
-	ctx := makeReadonlyCtx(t, map[string]any{"_skill_sql": true})
+	// Pre-activate "sql" group via session state.
+	ctx := makeReadonlyCtx(t, map[string]any{"_group_sql": true})
 	tools, err := ts.Tools(ctx)
 	if err != nil {
 		t.Fatalf("Tools: %v", err)
 	}
 
 	got := toolNames(tools)
-	want := []string{"activate_skill", "run_query", "explain_plan"}
+	want := []string{"activate_group", "run_query", "explain_plan"}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("tools mismatch (-want +got):\n%s", diff)
 	}
 }
 
-func TestTools_AllSkillsActive_AllToolsVisible(t *testing.T) {
-	ts, err := skilltoolset.New(skilltoolset.Config{
+func TestTools_AllGroupsActive_AllToolsVisible(t *testing.T) {
+	ts, err := dynamicloadingtoolset.New(dynamicloadingtoolset.Config{
 		Name: "ts",
-		Skills: []skilltoolset.Skill{
+		Groups: []dynamicloadingtoolset.ToolGroup{
 			{Name: "sql", Description: "SQL tools", Tools: []tool.Tool{noopTool(t, "run_query")}},
 			{Name: "code", Description: "code tools", Tools: []tool.Tool{noopTool(t, "lint")}},
 		},
@@ -195,24 +195,24 @@ func TestTools_AllSkillsActive_AllToolsVisible(t *testing.T) {
 		t.Fatalf("New: %v", err)
 	}
 
-	ctx := makeReadonlyCtx(t, map[string]any{"_skill_sql": true, "_skill_code": true})
+	ctx := makeReadonlyCtx(t, map[string]any{"_group_sql": true, "_group_code": true})
 	tools, err := ts.Tools(ctx)
 	if err != nil {
 		t.Fatalf("Tools: %v", err)
 	}
 
 	got := toolNames(tools)
-	want := []string{"activate_skill", "run_query", "lint"}
+	want := []string{"activate_group", "run_query", "lint"}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("tools mismatch (-want +got):\n%s", diff)
 	}
 }
 
 func TestTools_ActivationOrderIsStable(t *testing.T) {
-	// Skills should always appear in declaration order, not activation order.
-	ts, err := skilltoolset.New(skilltoolset.Config{
+	// Groups should always appear in declaration order, not activation order.
+	ts, err := dynamicloadingtoolset.New(dynamicloadingtoolset.Config{
 		Name: "ts",
-		Skills: []skilltoolset.Skill{
+		Groups: []dynamicloadingtoolset.ToolGroup{
 			{Name: "a", Tools: []tool.Tool{noopTool(t, "tool_a")}},
 			{Name: "b", Tools: []tool.Tool{noopTool(t, "tool_b")}},
 			{Name: "c", Tools: []tool.Tool{noopTool(t, "tool_c")}},
@@ -223,27 +223,27 @@ func TestTools_ActivationOrderIsStable(t *testing.T) {
 	}
 
 	// Activate in reverse order.
-	ctx := makeReadonlyCtx(t, map[string]any{"_skill_c": true, "_skill_a": true})
+	ctx := makeReadonlyCtx(t, map[string]any{"_group_c": true, "_group_a": true})
 	tools, err := ts.Tools(ctx)
 	if err != nil {
 		t.Fatalf("Tools: %v", err)
 	}
 
 	got := toolNames(tools)
-	want := []string{"activate_skill", "tool_a", "tool_c"} // declaration order: a, c
+	want := []string{"activate_group", "tool_a", "tool_c"} // declaration order: a, c
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("tools order mismatch (-want +got):\n%s", diff)
 	}
 }
 
-// --- Integration test: activate_skill tool runs and expands tools next step ---
+// --- Integration test: activate_group tool runs and expands tools next step ---
 
-func TestSkillActivation_WithMockModel(t *testing.T) {
+func TestGroupActivation_WithMockModel(t *testing.T) {
 	sqlTool := noopTool(t, "run_query")
 
-	ts, err := skilltoolset.New(skilltoolset.Config{
+	ts, err := dynamicloadingtoolset.New(dynamicloadingtoolset.Config{
 		Name: "ts",
-		Skills: []skilltoolset.Skill{
+		Groups: []dynamicloadingtoolset.ToolGroup{
 			{Name: "sql", Description: "SQL tools", Tools: []tool.Tool{sqlTool}},
 		},
 	})
@@ -253,14 +253,14 @@ func TestSkillActivation_WithMockModel(t *testing.T) {
 
 	mockModel := &testutil.MockModel{
 		Responses: []*genai.Content{
-			// Step 1: agent calls activate_skill("sql").
+			// Step 1: agent calls activate_group("sql").
 			{
 				Role: genai.RoleModel,
 				Parts: []*genai.Part{
-					{FunctionCall: &genai.FunctionCall{Name: "activate_skill", Args: map[string]any{"skill": "sql"}}},
+					{FunctionCall: &genai.FunctionCall{Name: "activate_group", Args: map[string]any{"group": "sql"}}},
 				},
 			},
-			// Step 2: after skill activation, agent calls run_query.
+			// Step 2: after group activation, agent calls run_query.
 			{
 				Role: genai.RoleModel,
 				Parts: []*genai.Part{
@@ -276,7 +276,7 @@ func TestSkillActivation_WithMockModel(t *testing.T) {
 	}
 
 	a, err := llmagent.New(llmagent.Config{
-		Name:     "skill_agent",
+		Name:     "dynamic_agent",
 		Model:    mockModel,
 		Toolsets: []tool.Toolset{ts},
 	})
@@ -285,23 +285,23 @@ func TestSkillActivation_WithMockModel(t *testing.T) {
 	}
 
 	runner := testutil.NewTestAgentRunner(t, a)
-	events, runErr := testutil.CollectEvents(runner.Run(t, "session1", "use sql skill"))
+	events, runErr := testutil.CollectEvents(runner.Run(t, "session1", "use sql tools"))
 	if runErr != nil {
 		t.Fatalf("Run: %v", runErr)
 	}
 
-	// Verify the model saw activate_skill in step 1 and run_query in step 2.
+	// Verify the model saw activate_group in step 1 and run_query in step 2.
 	if len(mockModel.Requests) < 2 {
 		t.Fatalf("expected at least 2 LLM requests, got %d", len(mockModel.Requests))
 	}
 
 	step1Tools := toolNamesFromRequest(mockModel.Requests[0])
-	if diff := cmp.Diff([]string{"activate_skill"}, step1Tools, cmpopts.SortSlices(func(a, b string) bool { return a < b })); diff != "" {
+	if diff := cmp.Diff([]string{"activate_group"}, step1Tools, cmpopts.SortSlices(func(a, b string) bool { return a < b })); diff != "" {
 		t.Errorf("step 1 tool mismatch (-want +got):\n%s", diff)
 	}
 
 	step2Tools := toolNamesFromRequest(mockModel.Requests[1])
-	wantStep2 := []string{"activate_skill", "run_query"}
+	wantStep2 := []string{"activate_group", "run_query"}
 	if diff := cmp.Diff(wantStep2, step2Tools, cmpopts.SortSlices(func(a, b string) bool { return a < b })); diff != "" {
 		t.Errorf("step 2 tool mismatch (-want +got):\n%s", diff)
 	}
