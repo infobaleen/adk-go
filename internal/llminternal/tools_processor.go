@@ -28,9 +28,9 @@ import (
 // the InvocationContext that includes the previous events.
 func toolProcessor(ctx agent.InvocationContext, req *model.LLMRequest, f *Flow) iter.Seq2[*session.Event, error] {
 	return func(yield func(*session.Event, error) bool) {
-		if f.Tools != nil {
-			return
-		}
+		// if f.Tools != nil { // Commented to avoid cache-hits
+		// 	return
+		// }
 		llmAgent, ok := ctx.Agent().(Agent)
 		if !ok {
 			yield(nil, fmt.Errorf("agent %v is not an LLMAgent", ctx.Agent().Name()))
